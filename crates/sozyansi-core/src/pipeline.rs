@@ -116,8 +116,12 @@ impl AudioPipeline {
                                         .saturating_add(seg.end_ms)
                                         .min(chunk.end_ms.max(chunk.start_ms));
                                 }
-                                log.push(seg.clone());
-                                let _ = event_tx.send(PipelineEvent::Segment(seg));
+                                // Olaya, kimliği (id) atanmış kayıtlı kopyayı gönder; aksi halde
+                                // alıcı tarafta özet ile olaylar eşleşmez (düz modda çift yazdırma).
+                                log.push(seg);
+                                if let Some(stored) = log.raw().last() {
+                                    let _ = event_tx.send(PipelineEvent::Segment(stored.clone()));
+                                }
                             }
                         }
                         Err(e) => {

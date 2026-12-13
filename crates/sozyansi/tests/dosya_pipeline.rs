@@ -115,6 +115,9 @@ fn cli_dosya_sahte_runs_and_writes_srt() {
     let stdout = String::from_utf8_lossy(&output.stdout);
     assert!(stdout.contains("[örnek konuşma #1]"));
     assert!(stdout.contains("[örnek konuşma #2]"));
+    // Her segment düz çıktıda yalnızca bir kez yazdırılmalı.
+    assert_eq!(stdout.matches("[örnek konuşma #1]").count(), 1, "{stdout}");
+    assert_eq!(stdout.matches("[örnek konuşma #2]").count(), 1, "{stdout}");
 
     let srt = std::fs::read_to_string(&srt_path).unwrap();
     assert!(srt.contains("1\n"));
