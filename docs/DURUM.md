@@ -41,3 +41,8 @@
 1. Arch / CachyOS + Hyprland makinesinde `pipewire`, `clang`, `pkgconf` ile `cargo test --workspace` ve gerçek `sozyansi dinle --uygulama firefox` akışını doğrulamak.
 2. Intel Arc A750 üzerinde `-DGGML_VULKAN=1` ile derlenen `whisper-server` (`ggml-base.bin` / `ggml-small.bin`) ile uçtan uca canlı altyazı gecikmesini test etmek.
 3. `sozyansi-overlay` (`smithay-client-toolkit` + `zwlr_layer_shell_v1` boş giriş bölgesi) ve `arclm` / yerel LLM destekli `Translator` arka ucunu eklemek.
+
+## Güncelleme (CI)
+
+- İlk push'ta Linux CI işi `sozyansi-capture` derlemesinde başarısız oldu (`parse_audio_node` çağrısında `&ObjectType` beklenirken değer geçiriliyordu; ardından clippy `chunks_exact_to_as_chunks`). İkisi de düzeltildi.
+- `dd4c731` itibarıyla GitHub Actions'ta **Linux (PipeWire dahil)** ve **Windows** işleri yeşil. PipeWire yakalama kodu artık CI'da `libpipewire-0.3-dev` ile derleniyor ve clippy'den geçiyor; canlı sesle çalıştırma hâlâ gerçek bir PipeWire oturumunda denenmeli.
