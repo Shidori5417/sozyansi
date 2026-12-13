@@ -17,7 +17,7 @@
 
 ## Kurulum
 
-[Releases](../../releases) sayfasından arşivi indir. Linux sürümü canlı yakalama içerir; Windows sürümünde yalnızca `dosya` komutu çalışır.
+[Releases](../../releases) sayfasından arşivi indir. Linux sürümü canlı yakalama içerir ve sistemde PipeWire kurulu olmasını ister (`libpipewire-0.3`); Windows sürümünde yalnızca `dosya` komutu çalışır.
 
 Yazıya dökme için bir Whisper modeli ve `whisper-server` gerekir:
 
