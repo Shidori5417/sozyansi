@@ -1,0 +1,12 @@
+/target/
+**/*.rs.bk
+*.wav
+*.bin
+*.gguf
+*.onnx
+*.srt
+*.vtt
+*.log
+.DS_Store
+Thumbs.db
+models/

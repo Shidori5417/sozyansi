@@ -1,0 +1,28 @@
+[package]
+name = "sozyansi"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "SözYansı: Linux PipeWire sistem sesinden yerel canlı altyazı ve transkript CLI/TUI aracı"
+
+[dependencies]
+anyhow.workspace = true
+clap.workspace = true
+crossterm.workspace = true
+ctrlc = "3"
+ratatui.workspace = true
+sozyansi-asr = { path = "../sozyansi-asr" }
+sozyansi-capture = { path = "../sozyansi-capture", default-features = false }
+sozyansi-core = { path = "../sozyansi-core" }
+
+[dev-dependencies]
+hound.workspace = true
+tempfile.workspace = true
+
+[features]
+default = ["capture-pipewire"]
+capture-pipewire = ["sozyansi-capture/pipewire"]
+whisper-rs = ["sozyansi-asr/whisper-rs"]
+vulkan = ["sozyansi-asr/vulkan"]

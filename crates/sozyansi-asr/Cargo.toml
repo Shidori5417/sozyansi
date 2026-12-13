@@ -1,0 +1,22 @@
+[package]
+name = "sozyansi-asr"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "SözYansı ASR arka uçları (whisper-server HTTP, opsiyonel whisper-rs/Vulkan, mock) ve çeviri arayüzü"
+
+[dependencies]
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sozyansi-core = { path = "../sozyansi-core" }
+thiserror.workspace = true
+whisper-rs = { version = "0.16", optional = true }
+
+[features]
+default = ["whisper-server"]
+whisper-server = []
+whisper-rs = ["dep:whisper-rs"]
+vulkan = ["whisper-rs", "whisper-rs/vulkan"]

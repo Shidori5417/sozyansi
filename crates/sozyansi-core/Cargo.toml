@@ -1,0 +1,16 @@
+[package]
+name = "sozyansi-core"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "SözYansı çekirdek ses boru hattı: yeniden örnekleme, VAD dilimleme, segment ve dışa aktarma"
+
+[dependencies]
+hound.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
