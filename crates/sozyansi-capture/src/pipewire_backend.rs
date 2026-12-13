@@ -494,9 +494,9 @@ impl CaptureRt {
             for (slot, raw) in a
                 .iter_mut()
                 .chain(b.iter_mut())
-                .zip(bytes.chunks_exact(4).take(writable))
+                .zip(bytes.as_chunks::<4>().0.iter().take(writable))
             {
-                let sample = f32::from_le_bytes([raw[0], raw[1], raw[2], raw[3]]);
+                let sample = f32::from_le_bytes(*raw);
                 slot.write(sample);
                 written += 1;
             }
