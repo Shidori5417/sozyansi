@@ -130,7 +130,7 @@ fn collect_nodes_once(timeout: Duration) -> Result<Vec<AudioNodeInfo>, String> {
     let _reg = registry
         .add_listener_local()
         .global(move |g| {
-            if let Some(info) = parse_audio_node(g.id, g.type_, g.props) {
+            if let Some(info) = parse_audio_node(g.id, &g.type_, g.props) {
                 nodes_add.borrow_mut().insert(g.id, info);
             }
         })
@@ -307,7 +307,7 @@ fn run_loop(
     let _reg_listener = registry
         .add_listener_local()
         .global(move |g| {
-            if let Some(info) = parse_audio_node(g.id, g.type_, g.props) {
+            if let Some(info) = parse_audio_node(g.id, &g.type_, g.props) {
                 let mut s = st_add.borrow_mut();
                 s.nodes.insert(g.id, info);
                 s.emit_nodes();
