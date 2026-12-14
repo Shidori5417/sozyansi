@@ -4,6 +4,7 @@
 //! süreciyle (`-DGGML_VULKAN=1`) haberleşerek saf Rust derlemesiyle tam GPU
 //! çıkarımı sağlar.
 
+use std::io::Read;
 use std::time::Duration;
 
 use reqwest::blocking::{Client, multipart};
@@ -129,7 +130,7 @@ impl Transcriber for WhisperServerTranscriber {
 
         let status = resp.status();
         if !status.is_success() {
-            let body = resp.text().unwrap_or_default();
+            let body = read_error_body(resp);
             return Err(AsrError::Http(format!(
                 "whisper-server hata kodu {status}: {body}"
             )));
@@ -141,6 +142,24 @@ impl Transcriber for WhisperServerTranscriber {
 
         Ok(convert_server_response(parsed, opts.language.clone()))
     }
+}
+
+/// Hata gövdesinin hata mesajına alınacak azami uzunluğu (bayt).
+const MAKS_HATA_GOVDESI: u64 = 4096;
+
+/// Hata gövdesini en çok `MAKS_HATA_GOVDESI` bayt okur; fazlası atılır ve kırpıldığı belirtilir.
+fn read_error_body(mut resp: impl Read) -> String {
+    let mut buf = Vec::new();
+    let _ = (&mut resp)
+        .take(MAKS_HATA_GOVDESI + 1)
+        .read_to_end(&mut buf);
+    let kirpildi = buf.len() as u64 > MAKS_HATA_GOVDESI;
+    buf.truncate(MAKS_HATA_GOVDESI as usize);
+    let mut metin = String::from_utf8_lossy(&buf).into_owned();
+    if kirpildi {
+        metin.push_str("… (kırpıldı)");
+    }
+    metin
 }
 
 fn convert_server_response(
@@ -244,5 +263,19 @@ mod tests {
         assert_eq!(segs[0].text, "Hello Arc");
         assert_eq!(segs[0].start_ms, 100);
         assert_eq!(segs[0].end_ms, 1400);
+    }
+
+    #[test]
+    fn error_body_is_capped() {
+        let kisa = read_error_body(std::io::Cursor::new("kısa hata".as_bytes().to_vec()));
+        assert_eq!(kisa, "kısa hata");
+
+        let uzun = read_error_body(std::io::Cursor::new(vec![b'x'; 100_000]));
+        assert!(uzun.len() < 4096 + 64, "{} bayt", uzun.len());
+        assert!(uzun.ends_with("(kırpıldı)"));
+
+        // Tam sınırdaki gövde kırpılmış sayılmaz.
+        let tam = read_error_body(std::io::Cursor::new(vec![b'y'; 4096]));
+        assert_eq!(tam.len(), 4096);
     }
 }
