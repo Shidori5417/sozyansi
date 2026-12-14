@@ -58,19 +58,38 @@ pub fn build_transcriber(opts: &SessionOptions) -> Result<Box<dyn Transcriber>> 
     })
     .context("whisper-server istemcisi başlatılamadı")?;
 
-    if let Some(model) = opts.model_path.as_deref()
-        && server.health_check().is_err()
-    {
+    // Sunucu kapalıyken oturumu başlatmak her dilim için ayrı (30 sn'ye varan) zaman aşımı
+    // uyarısı üretir; bunun yerine başlangıçta net bir hatayla çık.
+    if let Err(hata) = server.health_check() {
+        if let Some(model) = opts.model_path.as_deref() {
+            bail!(
+                "Gömülü `whisper-rs` özelliği bu derlemede kapalı ve `{}` adresinde çalışan bir `whisper-server` bulunamadı.\n\
+                 Çözüm 1 (önerilen, Intel Arc Vulkan): `whisper-server -m {} --port 8178` başlatın.\n\
+                 Çözüm 2: `cargo build --release --features vulkan` ile derleyin.",
+                opts.server_url,
+                model.display()
+            );
+        }
         bail!(
-            "Gömülü `whisper-rs` özelliği bu derlemede kapalı ve `{}` adresinde çalışan bir `whisper-server` bulunamadı.\n\
-             Çözüm 1 (önerilen, Intel Arc Vulkan): `whisper-server -m {} --port 8178` başlatın.\n\
-             Çözüm 2: `cargo build --release --features vulkan` ile derleyin.",
-            opts.server_url,
-            model.display()
+            "`{}` adresinde çalışan bir `whisper-server` bulunamadı ({hata}).\n\
+             `whisper-server -m <model.bin> --port 8178` ile başlatın ya da `--sunucu` ile adresi verin.",
+            opts.server_url
         );
     }
 
     Ok(Box::new(server))
+}
+
+/// `--cevir` istendiğinde kullanıcıya gösterilecek uyarı.
+///
+/// Çeviri arka ucu henüz yok (`NoopTranslator` her segmentte hata verir); uyarı olmazsa
+/// kullanıcı sessizce çevirisiz çıktı alırdı.
+pub fn translation_warning(opts: &SessionOptions) -> Option<String> {
+    opts.translate_to.as_deref().map(|lang| {
+        format!(
+            "--cevir {lang} istendi ancak çeviri arka ucu henüz etkin değil; çıktı çevirisiz olacak"
+        )
+    })
 }
 
 fn build_adapter(
@@ -132,6 +151,9 @@ pub fn run_wav_file(
         opts.language.clone().unwrap_or_else(|| "auto".into()),
     );
     display.status_text = format!("{} Hz {} ch işleniyor", info.sample_rate, info.channels);
+    if let Some(uyari) = translation_warning(opts) {
+        ui.on_warning(&mut display, uyari);
+    }
 
     // Dosyayı 100 ms'lik bloklar halinde besleyerek canlı akış davranışını birebir uygula.
     let block_samples =
@@ -221,6 +243,9 @@ pub fn run_live_capture(target: CaptureTarget, opts: &SessionOptions) -> Result<
         opts.language.clone().unwrap_or_else(|| "auto".into()),
     );
     display.status_text = "PipeWire bekleniyor".into();
+    if let Some(uyari) = translation_warning(opts) {
+        ui.on_warning(&mut display, uyari);
+    }
 
     let mut pcm_scratch = Vec::with_capacity(16_384);
     while !stop.load(Relaxed) {
@@ -311,4 +336,50 @@ fn export_if_requested(
         path.display()
     );
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn opts(url: &str) -> SessionOptions {
+        SessionOptions {
+            model_path: None,
+            server_url: url.into(),
+            language: None,
+            output_path: None,
+            plain_stdout: true,
+            use_mock: false,
+            vad_threshold_db: -42.0,
+            silence_ms: 450,
+            max_slice_ms: 10_000,
+            translate_to: None,
+        }
+    }
+
+    #[test]
+    fn cevir_istenirse_uyari_uretilir() {
+        let mut o = opts("http://127.0.0.1:1");
+        assert!(translation_warning(&o).is_none());
+        o.translate_to = Some("tr".into());
+        let uyari = translation_warning(&o).unwrap();
+        assert!(uyari.contains("--cevir tr"));
+        assert!(uyari.contains("çevirisiz"));
+    }
+
+    #[test]
+    fn kapali_sunucuda_model_verilmese_de_baslangicta_hata_verir() {
+        // 127.0.0.1:1 dinlenmiyor: bağlantı hemen reddedilir.
+        let Err(hata) = build_transcriber(&opts("http://127.0.0.1:1")) else {
+            panic!("kapalı sunucuda hata beklenirdi");
+        };
+        assert!(hata.to_string().contains("whisper-server"), "{hata}");
+    }
+
+    #[test]
+    fn sahte_arka_uc_sunucu_kontrolu_yapmaz() {
+        let mut o = opts("http://127.0.0.1:1");
+        o.use_mock = true;
+        assert!(build_transcriber(&o).is_ok());
+    }
 }

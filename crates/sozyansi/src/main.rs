@@ -27,7 +27,8 @@ enum Command {
         #[arg(long)]
         uygulama: Option<String>,
 
-        /// GGML Whisper model dosyası yolu (ör. ggml-base.bin).
+        /// GGML Whisper model dosyası yolu (ör. ggml-base.bin). Yalnızca `whisper-rs` özelliğiyle derlendiyse yüklenir;
+        /// aksi halde `whisper-server`e model verilmez, yol yalnızca hata mesajında kullanılır.
         #[arg(long)]
         model: Option<PathBuf>,
 
@@ -59,7 +60,7 @@ enum Command {
         #[arg(long, default_value_t = 10_000)]
         maks_dilim_ms: u64,
 
-        /// Çeviri hedef dili (yol haritası arayüzü, ör. tr).
+        /// Çeviri hedef dili (ör. tr). Çeviri arka ucu henüz yok: bayrak verilirse uyarı gösterilir, çıktı çevirisiz olur.
         #[arg(long)]
         cevir: Option<String>,
     },
@@ -69,7 +70,8 @@ enum Command {
         /// Girdi WAV dosyası yolu.
         wav: PathBuf,
 
-        /// GGML Whisper model dosyası yolu (ör. ggml-base.bin).
+        /// GGML Whisper model dosyası yolu (ör. ggml-base.bin). Yalnızca `whisper-rs` özelliğiyle derlendiyse yüklenir;
+        /// aksi halde `whisper-server`e model verilmez, yol yalnızca hata mesajında kullanılır.
         #[arg(long)]
         model: Option<PathBuf>,
 
@@ -105,7 +107,7 @@ enum Command {
         #[arg(long, default_value_t = 10_000)]
         maks_dilim_ms: u64,
 
-        /// Çeviri hedef dili (yol haritası arayüzü, ör. tr).
+        /// Çeviri hedef dili (ör. tr). Çeviri arka ucu henüz yok: bayrak verilirse uyarı gösterilir, çıktı çevirisiz olur.
         #[arg(long)]
         cevir: Option<String>,
     },
