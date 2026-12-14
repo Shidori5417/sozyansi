@@ -61,6 +61,7 @@ pub(crate) fn start_session(
     let (producer, consumer) = RingBuffer::<f32>::new(ring_cap);
     let stats = Arc::new(CaptureStats::default());
     let stats_thread = stats.clone();
+    let cfg_channels = cfg.channels.max(1) as usize;
 
     let thread = thread::Builder::new()
         .name("sozyansi-pw".into())
@@ -80,7 +81,10 @@ pub(crate) fn start_session(
                 },
                 stats,
             },
-            SampleConsumer { rx: consumer },
+            SampleConsumer {
+                rx: consumer,
+                channels: cfg_channels,
+            },
             event_rx,
         )),
         Ok(Err(e)) => {
@@ -480,11 +484,13 @@ impl CaptureRt {
         let frames = total_samples / self.channels.max(1);
         self.stats.frames_captured.fetch_add(frames as u64, Relaxed);
 
-        let writable = total_samples.min(self.producer.slots());
-        if writable < total_samples {
+        // Yalnızca tam kareler yazılır: yarım kare yazmak kanalları kalıcı olarak kaydırır.
+        let (writable, dropped) =
+            crate::plan_frame_write(total_samples, self.producer.slots(), self.channels);
+        if dropped > 0 {
             self.stats
                 .dropped_samples
-                .fetch_add((total_samples - writable) as u64, Relaxed);
+                .fetch_add(dropped as u64, Relaxed);
         }
         if writable > 0
             && let Ok(mut chunk) = self.producer.write_chunk_uninit(writable)

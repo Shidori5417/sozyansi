@@ -109,6 +109,24 @@ fn ends_sentence(text: &str) -> bool {
         .is_some_and(|c| matches!(c, '.' | '!' | '?' | '…'))
 }
 
+/// İki sözcüğü büyük/küçük harf farkını yok sayarak karşılaştırır (Unicode, Türkçe dahil).
+///
+/// `eq_ignore_ascii_case` ş/ğ/ç/ö/ü ve İ/ı için çalışmaz. Dil bilinmediği için `I`, `İ`, `ı`
+/// hepsi `i` olarak katlanır: İngilizce `I`/`i` ile Türkçe `I`/`ı` ve `İ`/`i` çiftleri birlikte
+/// eşleşir. Fazladan eşleşme riski düşüktür, çünkü örtüşme birden çok ardışık sözcüğü ve
+/// segment sınırını gerektirir.
+fn words_match(a: &str, b: &str) -> bool {
+    let fold = |s: &str| -> String {
+        s.chars()
+            .flat_map(|c| match c {
+                'I' | 'İ' | 'ı' => 'i'.to_lowercase(),
+                _ => c.to_lowercase(),
+            })
+            .collect()
+    };
+    fold(a) == fold(b)
+}
+
 /// Önceki metnin son sözcükleriyle sonraki metnin başlangıç sözcükleri örtüşüyorsa
 /// tekrar eden kısmı düşerek birleştirir.
 fn join_with_overlap(left: &str, right: &str) -> String {
@@ -129,7 +147,7 @@ fn join_with_overlap(left: &str, right: &str) -> String {
         if l_tail
             .iter()
             .zip(r_head.iter())
-            .all(|(a, b)| a.eq_ignore_ascii_case(b))
+            .all(|(a, b)| words_match(a, b))
         {
             overlap = k;
             break;
@@ -234,5 +252,44 @@ mod tests {
         ];
         let out = merge_segments(&input, &MergeConfig::default());
         assert_eq!(out.len(), 2);
+    }
+
+    #[test]
+    fn overlap_is_detected_across_turkish_case_differences() {
+        // Şimdi / ŞİMDİ: ASCII dışı harflerde `eq_ignore_ascii_case` eşleşmezdi.
+        assert_eq!(
+            join_with_overlap("hadi Şimdi başlayalım", "ŞİMDİ BAŞLAYALIM dostum"),
+            "hadi Şimdi başlayalım dostum"
+        );
+        // Noktalı/noktasız i: Işık / ışık / IŞIK / işik hepsi aynı sözcük sayılır.
+        assert_eq!(
+            join_with_overlap("çok güzel Işık", "ışık yeter"),
+            "çok güzel Işık yeter"
+        );
+        assert_eq!(
+            join_with_overlap("çok güzel ışık", "IŞIK yeter"),
+            "çok güzel ışık yeter"
+        );
+        assert_eq!(
+            join_with_overlap("İyi akşamlar", "iyi AKŞAMLAR"),
+            "İyi akşamlar"
+        );
+        // İngilizce I / i de çalışmaya devam eder.
+        assert_eq!(
+            join_with_overlap("so I went", "i went home"),
+            "so I went home"
+        );
+    }
+
+    #[test]
+    fn different_words_do_not_overlap() {
+        assert_eq!(
+            join_with_overlap("kapı açık", "kapı kapalı"),
+            "kapı açık kapı kapalı"
+        );
+        assert_eq!(
+            join_with_overlap("Şimdi", "Şimşek çaktı"),
+            "Şimdi Şimşek çaktı"
+        );
     }
 }

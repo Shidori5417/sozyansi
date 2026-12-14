@@ -165,8 +165,49 @@ pub fn list_audio_nodes(timeout: std::time::Duration) -> Result<Vec<AudioNodeInf
 pub struct SampleConsumer {
     #[cfg(all(target_os = "linux", feature = "pipewire"))]
     rx: rtrb::Consumer<f32>,
+    /// Kare başına örnek sayısı: okumalar kare sınırında kalır.
+    #[cfg(all(target_os = "linux", feature = "pipewire"))]
+    channels: usize,
     #[cfg(not(all(target_os = "linux", feature = "pipewire")))]
     _empty: (),
+}
+
+/// Halka tampona yazılacak örnek sayısını belirler: `(yazılacak, düşen)`.
+///
+/// Yazılacak miktar her zaman `channels`'ın katıdır. Tampon dolu olduğunda yarım kare yazmak
+/// (ör. stereoda tek örnek) sonraki callback'in ilk örneğini sağ kanal yapar; bu kayma kalıcıdır
+/// ve mono'ya indirgemede komşu kareler karışır. Bu yüzden yer yetmeyen kare tümüyle düşürülür.
+/// `düşen`, `toplam - yazılacak` değeridir (kısmi son kare de buna dahildir).
+#[cfg_attr(
+    not(all(target_os = "linux", feature = "pipewire")),
+    allow(
+        dead_code,
+        reason = "yalnızca PipeWire arka ucu kullanır; testler her platformda"
+    )
+)]
+pub(crate) fn plan_frame_write(
+    total_samples: usize,
+    free_slots: usize,
+    channels: usize,
+) -> (usize, usize) {
+    let channels = channels.max(1);
+    let whole_frames = total_samples / channels;
+    let free_frames = free_slots / channels;
+    let writable = whole_frames.min(free_frames) * channels;
+    (writable, total_samples - writable)
+}
+
+/// `samples` değerini en yakın tam kare sayısına (aşağı) yuvarlar.
+#[cfg_attr(
+    not(all(target_os = "linux", feature = "pipewire")),
+    allow(
+        dead_code,
+        reason = "yalnızca PipeWire arka ucu kullanır; testler her platformda"
+    )
+)]
+pub(crate) fn floor_to_frames(samples: usize, channels: usize) -> usize {
+    let channels = channels.max(1);
+    samples - samples % channels
 }
 
 impl SampleConsumer {
@@ -174,7 +215,8 @@ impl SampleConsumer {
     pub fn drain_into(&mut self, out: &mut Vec<f32>, max_samples: usize) -> usize {
         #[cfg(all(target_os = "linux", feature = "pipewire"))]
         {
-            let avail = self.rx.slots().min(max_samples);
+            // Tüketici de kare sınırında okur; resampler artık örnekleri sonraki çağrıya taşımaz.
+            let avail = floor_to_frames(self.rx.slots().min(max_samples), self.channels);
             if avail == 0 {
                 return 0;
             }
@@ -217,6 +259,68 @@ mod tests {
         assert!(node.matches_query("MOZILLA"));
         assert!(node.matches_query("analog-stereo"));
         assert!(!node.matches_query("spotify"));
+    }
+
+    /// Eski davranışın modeli: `min(toplam, boş)` örnek yazılır, kare sınırına bakılmaz.
+    fn naive_write(total: usize, free: usize) -> usize {
+        total.min(free)
+    }
+
+    #[test]
+    fn frame_write_never_splits_a_frame() {
+        // Tampon, bir callback'in tamamına yetmiyor: 7 yer, 2 kanallı 480 örnek.
+        assert_eq!(naive_write(480, 7), 7, "eski davranış yarım kare yazardı");
+        let (writable, dropped) = plan_frame_write(480, 7, 2);
+        assert_eq!(writable, 6);
+        assert_eq!(dropped, 474);
+        assert_eq!(writable % 2, 0);
+    }
+
+    #[test]
+    fn frame_write_handles_full_empty_and_partial_input() {
+        // Yeterli yer: hepsi yazılır, düşen yok.
+        assert_eq!(plan_frame_write(960, 4096, 2), (960, 0));
+        // Hiç yer yok: hepsi düşer.
+        assert_eq!(plan_frame_write(960, 0, 2), (0, 960));
+        assert_eq!(plan_frame_write(960, 1, 2), (0, 960));
+        // Gelen veri yarım kareyle bitiyorsa kısmi kare yazılmaz ama düşen olarak sayılır.
+        assert_eq!(plan_frame_write(9, 100, 2), (8, 1));
+        assert_eq!(plan_frame_write(0, 100, 2), (0, 0));
+        // Çok kanallı ve sıfır kanal (savunmacı) durumları.
+        assert_eq!(plan_frame_write(48, 20, 6), (18, 30));
+        assert_eq!(plan_frame_write(5, 3, 0), (3, 2));
+    }
+
+    #[test]
+    fn repeated_overflow_keeps_channels_aligned() {
+        // Tampon dolunca art arda gelen callback'ler simüle edilir; tampondaki örnek sayısı
+        // her adımda kanal sayısının katı kalmalıdır (yoksa kanallar kayar).
+        for channels in [1usize, 2, 3, 6] {
+            let capacity = 1000usize;
+            let mut used = 0usize;
+            for step in 0..200usize {
+                let total = (step % 7 + 1) * channels * 13 + (step % channels);
+                let free = capacity - used;
+                let (writable, dropped) = plan_frame_write(total, free, channels);
+                assert_eq!(writable % channels, 0, "kanal={channels} adım={step}");
+                assert_eq!(writable + dropped, total);
+                assert!(writable <= free);
+                used += writable;
+                // Tüketici ara sıra kare sınırında okur.
+                if step % 5 == 4 {
+                    used -= floor_to_frames(used.min(300), channels);
+                }
+                assert_eq!(used % channels, 0, "kanal={channels} adım={step}");
+            }
+        }
+    }
+
+    #[test]
+    fn floor_to_frames_rounds_down() {
+        assert_eq!(floor_to_frames(7, 2), 6);
+        assert_eq!(floor_to_frames(8, 2), 8);
+        assert_eq!(floor_to_frames(5, 6), 0);
+        assert_eq!(floor_to_frames(5, 0), 5);
     }
 
     #[cfg(not(all(target_os = "linux", feature = "pipewire")))]
